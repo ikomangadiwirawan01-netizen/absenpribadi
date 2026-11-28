@@ -1132,7 +1132,6 @@
     let tahunTampil = sekarang.getFullYear();
     let bulanTampil = sekarang.getMonth();
 
-    // Menyimpan array status per tanggal, contoh: { "2026-11-27": ["Masuk", "Lembur (2 Jam)"] }
     let dataAbsen = {};
     let tanggalDipilih = formatKey(sekarang);
     let tanggalPending = "";
@@ -1222,6 +1221,11 @@
         return y + "-" + m + "-" + d;
       }
 
+      const parsedDate = new Date(value);
+      if (!isNaN(parsedDate.getTime())) {
+        return formatKey(parsedDate);
+      }
+
       return value;
     }
 
@@ -1243,6 +1247,24 @@
       if (kategori === "tidak") return "red";
       if (kategori === "masuk") return "green";
       return "blue";
+    }
+
+    function tambahKeDataAbsen(tanggal, teksStatus) {
+      if (!teksStatus) return;
+      if (!dataAbsen[tanggal]) {
+        dataAbsen[tanggal] = [];
+      }
+
+      const kategoriBaru = getKategoriStatus(teksStatus);
+      const indexSama = dataAbsen[tanggal].findIndex(function(existing) {
+        return getKategoriStatus(existing) === kategoriBaru;
+      });
+
+      if (indexSama !== -1) {
+        dataAbsen[tanggal][indexSama] = teksStatus;
+      } else {
+        dataAbsen[tanggal].push(teksStatus);
+      }
     }
 
     /* =======================================================
@@ -1318,7 +1340,7 @@
     }
 
     /* =======================================================
-       7.6 AMBIL DATA DARI GOOGLE SPREADSHEET
+       7.6 AMBIL DATA DARI GOOGLE SPREADSHEET (BEBAS MULTI-AKUN)
     ======================================================== */
     function ambilDataSpreadsheet() {
       document.getElementById("hasil").innerHTML =
@@ -1327,9 +1349,18 @@
       document.getElementById("lastUpdate").innerHTML =
         "Menghubungkan ke Spreadsheet...";
 
-      const callbackName = "terimaDataAbsen_" + Date.now();
-
-      window[callbackName] = function(data) {
+      fetch(scriptURL + "?v=" + Date.now(), {
+        method: "GET",
+        credentials: "omit",
+        redirect: "follow"
+      })
+      .then(function(response) {
+        if (!response.ok) {
+          throw new Error("HTTP " + response.status);
+        }
+        return response.json();
+      })
+      .then(function(data) {
         dataAbsen = {};
 
         data.forEach(function(item) {
@@ -1338,21 +1369,7 @@
           const status = String(item.status || "").trim();
 
           if (nama === namaSaya.toUpperCase() && tanggal && status) {
-            if (!dataAbsen[tanggal]) {
-              dataAbsen[tanggal] = [];
-            }
-
-            const kategoriBaru = getKategoriStatus(status);
-            // Jika kategori sama sudah ada di tanggal tersebut, perbarui dengan data terbaru
-            const indexSama = dataAbsen[tanggal].findIndex(function(existing) {
-              return getKategoriStatus(existing) === kategoriBaru;
-            });
-
-            if (indexSama !== -1) {
-              dataAbsen[tanggal][indexSama] = status;
-            } else {
-              dataAbsen[tanggal].push(status);
-            }
+            tambahKeDataAbsen(tanggal, status);
           }
         });
 
@@ -1371,31 +1388,8 @@
 
         document.getElementById("lastUpdate").innerHTML =
           "Terakhir diperbarui: " + waktuUpdate;
-
-        delete window[callbackName];
-
-        const scriptLama = document.getElementById("jsonpDataAbsen");
-        if (scriptLama) {
-          scriptLama.remove();
-        }
-      };
-
-      const oldScript = document.getElementById("jsonpDataAbsen");
-
-      if (oldScript) {
-        oldScript.remove();
-      }
-
-      const script = document.createElement("script");
-      script.id = "jsonpDataAbsen";
-      script.src =
-        scriptURL +
-        "?callback=" +
-        callbackName +
-        "&v=" +
-        Date.now();
-
-      script.onerror = function() {
+      })
+      .catch(function() {
         document.getElementById("hasil").innerHTML =
           "Gagal mengambil data kalender";
 
@@ -1403,9 +1397,7 @@
           "Periksa koneksi internet Anda.";
 
         buatKalender();
-      };
-
-      document.body.appendChild(script);
+      });
     }
 
     /* =======================================================
@@ -1431,6 +1423,7 @@
       fetch(scriptURL, {
         method: "POST",
         mode: "no-cors",
+        credentials: "omit",
         headers: {
           "Content-Type": "text/plain"
         },
@@ -1548,7 +1541,6 @@
           const dotsWrap = document.createElement("div");
           dotsWrap.className = "dots-wrap";
 
-          // Urutkan agar titik kehadiran tampil di kiri dan titik lembur di kanan
           const statusUrut = daftarStatus.slice().sort(function(a, b) {
             const isLemburA = getKategoriStatus(a) === "lembur" ? 1 : 0;
             const isLemburB = getKategoriStatus(b) === "lembur" ? 1 : 0;
