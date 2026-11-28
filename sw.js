@@ -1,4 +1,4 @@
-const CACHE_NAME = "absen-pribadi-v108";
+const CACHE_NAME = "absen-pribadi-v109";
 
 const FILES_TO_CACHE = [
   "./",
